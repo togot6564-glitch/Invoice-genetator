@@ -1,1 +1,72 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Invoice Generator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
 
+  <header>
+    <h1>🧾 Invoice Generator</h1>
+    <p>Buat invoice cepat & profesional</p>
+  </header>
+
+  <main>
+    <!-- FORM INVOICE -->
+    <section class="card">
+      <h2>Detail Invoice</h2>
+
+      <label>No. Invoice</label>
+      <input type="text" id="invNumber" placeholder="INV-2026-001">
+
+      <label>Nama Pelanggan</label>
+      <input type="text" id="custName" placeholder="Nama pelanggan">
+
+      <label>Alamat</label>
+      <textarea id="custAddress" rows="2"></textarea>
+
+      <label>Tanggal</label>
+      <input type="date" id="invDate">
+
+      <label>Jatuh Tempo</label>
+      <input type="date" id="dueDate">
+    </section>
+
+    <!-- ITEM TABLE -->
+    <section class="card">
+      <h2>Item / Layanan</h2>
+      <table id="itemsTable">
+        <thead>
+          <tr><th>Deskripsi</th><th>Qty</th><th>Harga</th><th>Total</th><th></th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <button id="addItem">+ Tambah Item</button>
+    </section>
+
+    <!-- RINGKASAN -->
+    <section class="card summary">
+      <div>Subtotal : <span id="subtotal">Rp 0</span></div>
+      <div>Pajak (11%) : <span id="tax">Rp 0</span></div>
+      <div>Diskon : <input type="number" id="discount" value="0" style="width:120px"></div>
+      <div class="total">TOTAL : <span id="total">Rp 0</span></div>
+    </section>
+
+    <!-- TOMBOL AKSI -->
+    <div class="actions">
+      <button id="saveBtn" class="btn-primary">💾 Simpan</button>
+      <button id="printBtn" class="btn-secondary">🖨️ Print / PDF</button>
+    </div>
+
+    <!-- HISTORY -->
+    <section class="card">
+      <h2>📜 Invoice Tersimpan</h2>
+      <div id="history">Memuat...</div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
