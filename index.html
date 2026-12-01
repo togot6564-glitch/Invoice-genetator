@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -39,50 +39,50 @@
 
   <header>
     <h1>🧾 Invoice Generator</h1>
-    <p>Buat invoice cepat & profesional</p>
+    <p>Create invoices quickly & professionally</p>
   </header>
 
   <main>
     <section class="card">
-      <h2>Detail Invoice</h2>
-      <label>No. Invoice</label>
+      <h2>Invoice Details</h2>
+      <label>Invoice No.</label>
       <input type="text" id="invNumber" placeholder="INV-2026-001">
-      <label>Nama Pelanggan</label>
-      <input type="text" id="custName" placeholder="Nama pelanggan">
-      <label>Alamat</label>
+      <label>Customer Name</label>
+      <input type="text" id="custName" placeholder="Customer name">
+      <label>Address</label>
       <textarea id="custAddress" rows="2"></textarea>
-      <label>Tanggal</label>
+      <label>Date</label>
       <input type="date" id="invDate">
-      <label>Jatuh Tempo</label>
+      <label>Due Date</label>
       <input type="date" id="dueDate">
     </section>
 
     <section class="card">
-      <h2>Item / Layanan</h2>
+      <h2>Items / Services</h2>
       <table id="itemsTable">
         <thead>
-          <tr><th>Deskripsi</th><th>Qty</th><th>Harga</th><th>Total</th><th></th></tr>
+          <tr><th>Description</th><th>Qty</th><th>Price</th><th>Total</th><th></th></tr>
         </thead>
         <tbody></tbody>
       </table>
-      <button id="addItem">+ Tambah Item</button>
+      <button id="addItem">+ Add Item</button>
     </section>
 
     <section class="card summary">
-      <div>Subtotal : <span id="subtotal">Rp 0</span></div>
-      <div>Pajak (11%) : <span id="tax">Rp 0</span></div>
-      <div>Diskon : <input type="number" id="discount" value="0" style="width:120px"></div>
-      <div class="total">TOTAL : <span id="total">Rp 0</span></div>
+      <div>Subtotal: <span id="subtotal">$0.00</span></div>
+      <div>Tax (11%): <span id="tax">$0.00</span></div>
+      <div>Discount: <input type="number" id="discount" value="0" style="width:120px"></div>
+      <div class="total">TOTAL: <span id="total">$0.00</span></div>
     </section>
 
     <div class="actions">
-      <button id="saveBtn" class="btn-primary">💾 Simpan</button>
+      <button id="saveBtn" class="btn-primary">💾 Save</button>
       <button id="printBtn" class="btn-secondary">🖨️ Print / PDF</button>
     </div>
 
     <section class="card">
-      <h2>📜 Invoice Tersimpan</h2>
-      <div id="history">Memuat...</div>
+      <h2>📜 Saved Invoices</h2>
+      <div id="history">Loading...</div>
     </section>
   </main>
 
@@ -103,7 +103,7 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
-    const rupiah = (n) => "Rp " + (Number(n) || 0).toLocaleString("id-ID");
+    const formatCurrency = (n) => "$" + (Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
     async function generateInvoiceNumber() {
       const q = query(collection(db, "invoices"), orderBy("createdAt", "desc"));
@@ -123,10 +123,10 @@
     function addRow(desc = "", qty = 1, price = 0) {
       const tr = document.createElement("tr");
       tr.innerHTML = `
-        <td><input class="in-desc" type="text" value="${desc}" placeholder="Nama item"></td>
+        <td><input class="in-desc" type="text" value="${desc}" placeholder="Item name"></td>
         <td><input class="in-qty" type="number" min="1" value="${qty}"></td>
         <td><input class="in-price" type="number" min="0" value="${price}"></td>
-        <td class="row-total">${rupiah(qty * price)}</td>
+        <td class="row-total">${formatCurrency(qty * price)}</td>
         <td><button class="del">✕</button></td>`;
       tbody.appendChild(tr);
       tr.querySelector(".del").onclick = () => { tr.remove(); recalc(); };
@@ -139,27 +139,27 @@
         const q = Number(tr.querySelector(".in-qty").value) || 0;
         const p = Number(tr.querySelector(".in-price").value) || 0;
         const t = q * p;
-        tr.querySelector(".row-total").textContent = rupiah(t);
+        tr.querySelector(".row-total").textContent = formatCurrency(t);
         subtotal += t;
       });
       const tax = subtotal * 0.11;
       const disc = Number(document.getElementById("discount").value) || 0;
       const total = subtotal + tax - disc;
-      document.getElementById("subtotal").textContent = rupiah(subtotal);
-      document.getElementById("tax").textContent = rupiah(tax) + " (11%)";
-      document.getElementById("total").textContent = rupiah(total);
+      document.getElementById("subtotal").textContent = formatCurrency(subtotal);
+      document.getElementById("tax").textContent = formatCurrency(tax) + " (11%)";
+      document.getElementById("total").textContent = formatCurrency(total);
     }
 
     document.getElementById("saveBtn").onclick = async (e) => {
       const btn = e.target;
-      btn.disabled = true; btn.textContent = "Menyimpan...";
+      btn.disabled = true; btn.textContent = "Saving...";
       try {
         const items = [...tbody.querySelectorAll("tr")].map(tr => ({
           desc: tr.querySelector(".in-desc").value,
           qty: Number(tr.querySelector(".in-qty").value),
           price: Number(tr.querySelector(".in-price").value)
         })).filter(i => i.desc);
-        if (!items.length) { alert("Isi minimal 1 item dulu ya, Pak."); btn.disabled=false; btn.textContent="💾 Simpan"; return; }
+        if (!items.length) { alert("Please add at least 1 item."); btn.disabled=false; btn.textContent="💾 Save"; return; }
         const subtotal = items.reduce((s,i) => s + i.qty*i.price, 0);
         const disc = Number(document.getElementById("discount").value) || 0;
         const total = subtotal + subtotal*0.11 - disc;
@@ -174,25 +174,25 @@
           createdAt: new Date().toISOString()
         };
         await addDoc(collection(db, "invoices"), data);
-        btn.textContent = "✅ Tersimpan!";
+        btn.textContent = "✅ Saved!";
         document.getElementById("invNumber").value = await generateInvoiceNumber();
         loadHistory();
-        setTimeout(() => { btn.disabled = false; btn.textContent = "💾 Simpan"; }, 1500);
+        setTimeout(() => { btn.disabled = false; btn.textContent = "💾 Save"; }, 1500);
       } catch (err) {
-        alert("Gagal simpan: " + err.message);
-        btn.disabled = false; btn.textContent = "💾 Simpan";
+        alert("Failed to save: " + err.message);
+        btn.disabled = false; btn.textContent = "💾 Save";
       }
     };
 
     async function loadHistory() {
       const box = document.getElementById("history");
-      box.innerHTML = "Memuat...";
+      box.innerHTML = "Loading...";
       const q = query(collection(db, "invoices"), orderBy("createdAt", "desc"));
       const snap = await getDocs(q);
-      box.innerHTML = snap.empty ? "Belum ada invoice." :
+      box.innerHTML = snap.empty ? "No invoices yet." :
         snap.docs.map(d => {
           const i = d.data();
-          return `<div class="inv-row"><b>${i.invoiceNumber}</b> — ${i.customerName} <span>${rupiah(i.total)}</span></div>`;
+          return `<div class="inv-row"><b>${i.invoiceNumber}</b> — ${i.customerName} <span>${formatCurrency(i.total)}</span></div>`;
         }).join("");
     }
 
@@ -201,7 +201,7 @@
       const rows = [...tbody.querySelectorAll("tr")].map(tr => `
         <tr><td>${tr.querySelector(".in-desc").value}</td>
         <td>${tr.querySelector(".in-qty").value}</td>
-        <td>${rupiah(tr.querySelector(".in-price").value)}</td>
+        <td>${formatCurrency(tr.querySelector(".in-price").value)}</td>
         <td>${tr.querySelector(".row-total").textContent}</td></tr>`).join("");
       const w = window.open("", "_blank");
       w.document.write(`<html><head><title>${g("invNumber")}</title>
@@ -210,9 +210,9 @@
         td,th{border:1px solid #333;padding:8px;text-align:left}
         .tot{font-size:1.2em;font-weight:bold;margin-top:15px}</style></head><body>
         <h1>INVOICE</h1><p>${g("invNumber")}</p>
-        <p><b>Ke:</b> ${g("custName")}<br>${g("custAddress")}</p>
-        <p>Tgl: ${g("invDate")} | Jatuh tempo: ${g("dueDate")}</p>
-        <table><tr><th>Item</th><th>Qty</th><th>Harga</th><th>Total</th></tr>${rows}</table>
+        <p><b>To:</b> ${g("custName")}<br>${g("custAddress")}</p>
+        <p>Date: ${g("invDate")} | Due: ${g("dueDate")}</p>
+        <table><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr>${rows}</table>
         <p class="tot">TOTAL: ${document.getElementById("total").textContent}</p>
         <script>window.print()<\/script></body></html>`);
       w.document.close();
