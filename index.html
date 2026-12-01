@@ -4,7 +4,36 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Invoice Generator</title>
-  <link rel="stylesheet" href="style.css">
+  
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    body { font-family: system-ui, sans-serif; background: #f0f2f5; padding: 12px; }
+    header { text-align: center; margin-bottom: 16px; }
+    header h1 { font-size: 1.4rem; }
+    .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px;
+            box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    .card h2 { font-size: 1rem; margin-bottom: 10px; color: #1a73e8; }
+    label { display: block; font-size: .85rem; margin: 8px 0 4px; color: #555; }
+    input, textarea { width: 100%; padding: 10px; border: 1px solid #ccc;
+                      border-radius: 8px; font-size: 1rem; }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th { text-align: left; color: #777; padding: 6px 4px; }
+    td { padding: 4px; vertical-align: top; }
+    td input { padding: 8px; font-size: .9rem; }
+    .row-total { white-space: nowrap; font-weight: bold; }
+    .del { background: #ffd6d6; border: 0; border-radius: 6px; padding: 8px 10px; }
+    .summary div { display: flex; justify-content: space-between; padding: 6px 0; }
+    .summary .total { font-size: 1.2rem; font-weight: bold; border-top: 2px solid #eee; }
+    .actions { display: flex; gap: 10px; }
+    .actions button { flex: 1; padding: 14px; border: 0; border-radius: 10px;
+                      font-size: 1rem; cursor: pointer; }
+    .btn-primary { background: #1a73e8; color: #fff; }
+    .btn-secondary { background: #e8eaed; }
+    #addItem { margin-top: 10px; background: #34a853; color: #fff; border: 0;
+               padding: 10px 16px; border-radius: 8px; }
+    .inv-row { display: flex; justify-content: space-between; padding: 8px 0;
+               border-bottom: 1px solid #eee; font-size: .9rem; }
+  </style>
 </head>
 <body>
 
@@ -14,27 +43,20 @@
   </header>
 
   <main>
-    <!-- FORM INVOICE -->
     <section class="card">
       <h2>Detail Invoice</h2>
-
       <label>No. Invoice</label>
       <input type="text" id="invNumber" placeholder="INV-2026-001">
-
       <label>Nama Pelanggan</label>
       <input type="text" id="custName" placeholder="Nama pelanggan">
-
       <label>Alamat</label>
       <textarea id="custAddress" rows="2"></textarea>
-
       <label>Tanggal</label>
       <input type="date" id="invDate">
-
       <label>Jatuh Tempo</label>
       <input type="date" id="dueDate">
     </section>
 
-    <!-- ITEM TABLE -->
     <section class="card">
       <h2>Item / Layanan</h2>
       <table id="itemsTable">
@@ -46,7 +68,6 @@
       <button id="addItem">+ Tambah Item</button>
     </section>
 
-    <!-- RINGKASAN -->
     <section class="card summary">
       <div>Subtotal : <span id="subtotal">Rp 0</span></div>
       <div>Pajak (11%) : <span id="tax">Rp 0</span></div>
@@ -54,19 +75,157 @@
       <div class="total">TOTAL : <span id="total">Rp 0</span></div>
     </section>
 
-    <!-- TOMBOL AKSI -->
     <div class="actions">
       <button id="saveBtn" class="btn-primary">💾 Simpan</button>
       <button id="printBtn" class="btn-secondary">🖨️ Print / PDF</button>
     </div>
 
-    <!-- HISTORY -->
     <section class="card">
       <h2>📜 Invoice Tersimpan</h2>
       <div id="history">Memuat...</div>
     </section>
   </main>
 
-  <script type="module" src="app.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, collection, addDoc, getDocs, query, orderBy }
+      from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDMWmHKVe8j8ObvfEW0iGTS7yXtfv5_As0",
+      authDomain: "invoice-generator-app-2880d.firebaseapp.com",
+      projectId: "invoice-generator-app-2880d",
+      storageBucket: "invoice-generator-app-2880d.firebasestorage.app",
+      messagingSenderId: "214610613540",
+      appId: "1:214610613540:web:6cdada8a158a04b62e0fb1"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const rupiah = (n) => "Rp " + (Number(n) || 0).toLocaleString("id-ID");
+
+    async function generateInvoiceNumber() {
+      const q = query(collection(db, "invoices"), orderBy("createdAt", "desc"));
+      const snap = await getDocs(q);
+      if (snap.empty) {
+        const now = new Date();
+        return `INV-${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}-001`;
+      }
+      const last = snap.docs[0].data().invoiceNumber;
+      const parts = last.split('-');
+      const newSeq = String(parseInt(parts[2]) + 1).padStart(3, '0');
+      return `${parts[0]}-${parts[1]}-${newSeq}`;
+    }
+
+    const tbody = document.querySelector("#itemsTable tbody");
+
+    function addRow(desc = "", qty = 1, price = 0) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><input class="in-desc" type="text" value="${desc}" placeholder="Nama item"></td>
+        <td><input class="in-qty" type="number" min="1" value="${qty}"></td>
+        <td><input class="in-price" type="number" min="0" value="${price}"></td>
+        <td class="row-total">${rupiah(qty * price)}</td>
+        <td><button class="del">✕</button></td>`;
+      tbody.appendChild(tr);
+      tr.querySelector(".del").onclick = () => { tr.remove(); recalc(); };
+      tr.querySelectorAll("input").forEach(i => i.oninput = recalc);
+    }
+
+    function recalc() {
+      let subtotal = 0;
+      tbody.querySelectorAll("tr").forEach(tr => {
+        const q = Number(tr.querySelector(".in-qty").value) || 0;
+        const p = Number(tr.querySelector(".in-price").value) || 0;
+        const t = q * p;
+        tr.querySelector(".row-total").textContent = rupiah(t);
+        subtotal += t;
+      });
+      const tax = subtotal * 0.11;
+      const disc = Number(document.getElementById("discount").value) || 0;
+      const total = subtotal + tax - disc;
+      document.getElementById("subtotal").textContent = rupiah(subtotal);
+      document.getElementById("tax").textContent = rupiah(tax) + " (11%)";
+      document.getElementById("total").textContent = rupiah(total);
+    }
+
+    document.getElementById("saveBtn").onclick = async (e) => {
+      const btn = e.target;
+      btn.disabled = true; btn.textContent = "Menyimpan...";
+      try {
+        const items = [...tbody.querySelectorAll("tr")].map(tr => ({
+          desc: tr.querySelector(".in-desc").value,
+          qty: Number(tr.querySelector(".in-qty").value),
+          price: Number(tr.querySelector(".in-price").value)
+        })).filter(i => i.desc);
+        if (!items.length) { alert("Isi minimal 1 item dulu ya, Pak."); btn.disabled=false; btn.textContent="💾 Simpan"; return; }
+        const subtotal = items.reduce((s,i) => s + i.qty*i.price, 0);
+        const disc = Number(document.getElementById("discount").value) || 0;
+        const total = subtotal + subtotal*0.11 - disc;
+        const data = {
+          invoiceNumber: document.getElementById("invNumber").value,
+          customerName: document.getElementById("custName").value,
+          customerAddress: document.getElementById("custAddress").value,
+          date: document.getElementById("invDate").value,
+          dueDate: document.getElementById("dueDate").value,
+          items, subtotal, discount: disc, total,
+          status: "draft",
+          createdAt: new Date().toISOString()
+        };
+        await addDoc(collection(db, "invoices"), data);
+        btn.textContent = "✅ Tersimpan!";
+        document.getElementById("invNumber").value = await generateInvoiceNumber();
+        loadHistory();
+        setTimeout(() => { btn.disabled = false; btn.textContent = "💾 Simpan"; }, 1500);
+      } catch (err) {
+        alert("Gagal simpan: " + err.message);
+        btn.disabled = false; btn.textContent = "💾 Simpan";
+      }
+    };
+
+    async function loadHistory() {
+      const box = document.getElementById("history");
+      box.innerHTML = "Memuat...";
+      const q = query(collection(db, "invoices"), orderBy("createdAt", "desc"));
+      const snap = await getDocs(q);
+      box.innerHTML = snap.empty ? "Belum ada invoice." :
+        snap.docs.map(d => {
+          const i = d.data();
+          return `<div class="inv-row"><b>${i.invoiceNumber}</b> — ${i.customerName} <span>${rupiah(i.total)}</span></div>`;
+        }).join("");
+    }
+
+    document.getElementById("printBtn").onclick = () => {
+      const g = id => document.getElementById(id).value;
+      const rows = [...tbody.querySelectorAll("tr")].map(tr => `
+        <tr><td>${tr.querySelector(".in-desc").value}</td>
+        <td>${tr.querySelector(".in-qty").value}</td>
+        <td>${rupiah(tr.querySelector(".in-price").value)}</td>
+        <td>${tr.querySelector(".row-total").textContent}</td></tr>`).join("");
+      const w = window.open("", "_blank");
+      w.document.write(`<html><head><title>${g("invNumber")}</title>
+        <style>body{font-family:Arial;padding:30px}h1{margin:0}
+        table{width:100%;border-collapse:collapse;margin-top:20px}
+        td,th{border:1px solid #333;padding:8px;text-align:left}
+        .tot{font-size:1.2em;font-weight:bold;margin-top:15px}</style></head><body>
+        <h1>INVOICE</h1><p>${g("invNumber")}</p>
+        <p><b>Ke:</b> ${g("custName")}<br>${g("custAddress")}</p>
+        <p>Tgl: ${g("invDate")} | Jatuh tempo: ${g("dueDate")}</p>
+        <table><tr><th>Item</th><th>Qty</th><th>Harga</th><th>Total</th></tr>${rows}</table>
+        <p class="tot">TOTAL: ${document.getElementById("total").textContent}</p>
+        <script>window.print()<\/script></body></html>`);
+      w.document.close();
+    };
+
+    window.onload = async () => {
+      document.getElementById("invDate").valueAsDate = new Date();
+      document.getElementById("invNumber").value = await generateInvoiceNumber();
+      addRow(); addRow();
+      document.getElementById("addItem").onclick = () => addRow();
+      document.getElementById("discount").oninput = recalc;
+      loadHistory();
+    };
+  </script>
 </body>
 </html>
