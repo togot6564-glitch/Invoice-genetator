@@ -31,10 +31,18 @@
     .btn-secondary { background: #e8eaed; }
     #addItem { margin-top: 10px; background: #34a853; color: #fff; border: 0;
                padding: 10px 16px; border-radius: 8px; }
-    .inv-row { display: flex; justify-content: space-between; padding: 8px 0;
-               border-bottom: 1px solid #eee; font-size: .9rem; }
+    .inv-row { display: flex; justify-content: space-between; padding: 10px 8px;
+               border-bottom: 1px solid #eee; font-size: .9rem; cursor: pointer;
+               border-radius: 8px; transition: background .2s; }
+    .inv-row:active { background: #e8f0fe; }
+    .inv-row b { color: #1a73e8; }
     .currency-badge { display: inline-block; background: #e8eaed; padding: 2px 8px;
-                      border-radius: 4px; font-size: .8rem; margin-left: 6px; }
+                      border-radius: 4px; font-size: .75rem; margin-left: 6px; }
+    .edit-banner { background: #fff3cd; border: 1px solid #ffc107; border-radius: 10px;
+                   padding: 12px; margin-bottom: 14px; display: none; }
+    .edit-banner p { margin-bottom: 8px; font-size: .95rem; }
+    .btn-cancel { background: #dc3545; color: #fff; border: 0; padding: 10px 20px;
+                  border-radius: 8px; font-size: 1rem; width: 100%; }
   </style>
 </head>
 <body>
@@ -45,6 +53,12 @@
   </header>
 
   <main>
+    <!-- EDIT BANNER (hidden by default) -->
+    <div id="editBanner" class="edit-banner">
+      <p>✏️ Editing: <b id="editInvNum"></b></p>
+      <button id="cancelEdit" class="btn-cancel">❌ Cancel Edit</button>
+    </div>
+
     <section class="card">
       <h2>Invoice Details</h2>
       
@@ -97,13 +111,14 @@
 
     <section class="card">
       <h2>📜 Saved Invoices</h2>
+      <p style="font-size:.8rem;color:#777;margin-bottom:8px;">Tap an invoice to edit</p>
       <div id="history">Loading...</div>
     </section>
   </main>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getFirestore, collection, addDoc, getDocs, query, orderBy }
+    import { getFirestore, collection, addDoc, getDocs, query, orderBy, doc, getDoc, updateDoc }
       from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -118,7 +133,9 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
-    // ===== CURRENCY CONFIG =====
+    let editDocId = null;
+
+    // ===== CURRENCY =====
     const currencyConfig = {
       USD: { symbol: '$',  locale: 'en-US',  decimals: 2 },
       EUR: { symbol: '€',  locale: 'de-DE',  decimals: 2 },
@@ -134,8 +151,7 @@
       const cfg = currencyConfig[currencyCode] || currencyConfig.USD;
       try {
         return new Intl.NumberFormat(cfg.locale, {
-          style: 'currency',
-          currency: currencyCode,
+          style: 'currency', currency: currencyCode,
           minimumFractionDigits: cfg.decimals,
           maximumFractionDigits: cfg.decimals
         }).format(amount || 0);
@@ -162,7 +178,7 @@
       return `${parts[0]}-${parts[1]}-${newSeq}`;
     }
 
-    // ===== ITEMS TABLE =====
+    // ===== ITEMS =====
     const tbody = document.querySelector("#itemsTable tbody");
 
     function addRow(desc = "", qty = 1, price = 0) {
@@ -196,17 +212,18 @@
       document.getElementById("total").textContent = formatMoney(total, cur);
     }
 
-    // ===== SAVE =====
+    // ===== SAVE / UPDATE =====
     document.getElementById("saveBtn").onclick = async (e) => {
       const btn = e.target;
-      btn.disabled = true; btn.textContent = "Saving...";
+      btn.disabled = true;
+      btn.textContent = editDocId ? "Updating..." : "Saving...";
       try {
         const items = [...tbody.querySelectorAll("tr")].map(tr => ({
           desc: tr.querySelector(".in-desc").value,
           qty: Number(tr.querySelector(".in-qty").value),
           price: Number(tr.querySelector(".in-price").value)
         })).filter(i => i.desc);
-        if (!items.length) { alert("Please add at least 1 item."); btn.disabled=false; btn.textContent="💾 Save"; return; }
+        if (!items.length) { alert("Please add at least 1 item."); resetBtn(); return; }
         const subtotal = items.reduce((s,i) => s + i.qty*i.price, 0);
         const disc = Number(document.getElementById("discount").value) || 0;
         const total = subtotal + subtotal*0.11 - disc;
@@ -218,19 +235,32 @@
           dueDate: document.getElementById("dueDate").value,
           currency: getCurrentCurrency(),
           items, subtotal, discount: disc, total,
-          status: "draft",
-          createdAt: new Date().toISOString()
+          updatedAt: new Date().toISOString()
         };
-        await addDoc(collection(db, "invoices"), data);
-        btn.textContent = "✅ Saved!";
-        document.getElementById("invNumber").value = await generateInvoiceNumber();
+
+        if (editDocId) {
+          await updateDoc(doc(db, "invoices", editDocId), data);
+          btn.textContent = "✅ Updated!";
+          exitEditMode();
+        } else {
+          data.createdAt = new Date().toISOString();
+          await addDoc(collection(db, "invoices"), data);
+          btn.textContent = "✅ Saved!";
+          document.getElementById("invNumber").value = await generateInvoiceNumber();
+        }
         loadHistory();
-        setTimeout(() => { btn.disabled = false; btn.textContent = "💾 Save"; }, 1500);
+        setTimeout(resetBtn, 1500);
       } catch (err) {
-        alert("Failed to save: " + err.message);
-        btn.disabled = false; btn.textContent = "💾 Save";
+        alert("Failed: " + err.message);
+        resetBtn();
       }
     };
+
+    function resetBtn() {
+      const btn = document.getElementById("saveBtn");
+      btn.disabled = false;
+      btn.textContent = editDocId ? "🔄 Update" : "💾 Save";
+    }
 
     // ===== HISTORY =====
     async function loadHistory() {
@@ -242,8 +272,60 @@
         snap.docs.map(d => {
           const i = d.data();
           const cur = i.currency || "USD";
-          return `<div class="inv-row"><b>${i.invoiceNumber}</b> <span class="currency-badge">${cur}</span> — ${i.customerName} <span>${formatMoney(i.total, cur)}</span></div>`;
+          return `<div class="inv-row" data-id="${d.id}">
+            <div><b>${i.invoiceNumber}</b> <span class="currency-badge">${cur}</span><br>
+            <small>${i.customerName || '-'}</small></div>
+            <div style="text-align:right"><b>${formatMoney(i.total, cur)}</b><br>
+            <small style="color:${i.status==='paid'?'green':'orange'}">${(i.status||'draft').toUpperCase()}</small></div>
+          </div>`;
         }).join("");
+
+      box.querySelectorAll(".inv-row").forEach(row => {
+        row.onclick = () => loadInvoiceToForm(row.dataset.id);
+      });
+    }
+
+    // ===== EDIT =====
+    async function loadInvoiceToForm(docId) {
+      const snap = await getDoc(doc(db, "invoices", docId));
+      if (!snap.exists()) return;
+      const i = snap.data();
+
+      document.getElementById("currency").value = i.currency || "USD";
+      document.getElementById("invNumber").value = i.invoiceNumber;
+      document.getElementById("custName").value = i.customerName || "";
+      document.getElementById("custAddress").value = i.customerAddress || "";
+      document.getElementById("invDate").value = i.date || "";
+      document.getElementById("dueDate").value = i.dueDate || "";
+      document.getElementById("discount").value = i.discount || 0;
+
+      tbody.innerHTML = "";
+      i.items.forEach(it => addRow(it.desc, it.qty, it.price));
+      recalc();
+
+      editDocId = docId;
+      document.getElementById("editBanner").style.display = "block";
+      document.getElementById("editInvNum").textContent = i.invoiceNumber;
+      document.getElementById("saveBtn").textContent = "🔄 Update";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function exitEditMode() {
+      editDocId = null;
+      document.getElementById("editBanner").style.display = "none";
+      clearForm();
+    }
+
+    document.getElementById("cancelEdit").onclick = exitEditMode;
+
+    function clearForm() {
+      document.getElementById("custName").value = "";
+      document.getElementById("custAddress").value = "";
+      document.getElementById("dueDate").value = "";
+      document.getElementById("discount").value = 0;
+      tbody.innerHTML = "";
+      addRow(); addRow();
+      recalc();
     }
 
     // ===== PRINT =====
