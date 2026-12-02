@@ -14,8 +14,8 @@
             box-shadow: 0 1px 4px rgba(0,0,0,.08); }
     .card h2 { font-size: 1rem; margin-bottom: 10px; color: #1a73e8; }
     label { display: block; font-size: .85rem; margin: 8px 0 4px; color: #555; }
-    input, textarea { width: 100%; padding: 10px; border: 1px solid #ccc;
-                      border-radius: 8px; font-size: 1rem; }
+    input, textarea, select { width: 100%; padding: 10px; border: 1px solid #ccc;
+                      border-radius: 8px; font-size: 1rem; background: #fff; }
     table { width: 100%; border-collapse: collapse; font-size: .9rem; }
     th { text-align: left; color: #777; padding: 6px 4px; }
     td { padding: 4px; vertical-align: top; }
@@ -33,6 +33,8 @@
                padding: 10px 16px; border-radius: 8px; }
     .inv-row { display: flex; justify-content: space-between; padding: 8px 0;
                border-bottom: 1px solid #eee; font-size: .9rem; }
+    .currency-badge { display: inline-block; background: #e8eaed; padding: 2px 8px;
+                      border-radius: 4px; font-size: .8rem; margin-left: 6px; }
   </style>
 </head>
 <body>
@@ -45,6 +47,19 @@
   <main>
     <section class="card">
       <h2>Invoice Details</h2>
+      
+      <label>Currency</label>
+      <select id="currency">
+        <option value="USD">🇺🇸 USD - US Dollar ($)</option>
+        <option value="EUR">🇪🇺 EUR - Euro (€)</option>
+        <option value="GBP">🇬🇧 GBP - British Pound (£)</option>
+        <option value="IDR">🇮🇩 IDR - Indonesian Rupiah (Rp)</option>
+        <option value="SGD">🇸🇬 SGD - Singapore Dollar (S$)</option>
+        <option value="JPY">🇯🇵 JPY - Japanese Yen (¥)</option>
+        <option value="MYR">🇲🇾 MYR - Malaysian Ringgit (RM)</option>
+        <option value="AUD">🇦🇺 AUD - Australian Dollar (A$)</option>
+      </select>
+
       <label>Invoice No.</label>
       <input type="text" id="invNumber" placeholder="INV-2026-001">
       <label>Customer Name</label>
@@ -103,8 +118,37 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
-    const formatCurrency = (n) => "$" + (Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    // ===== CURRENCY CONFIG =====
+    const currencyConfig = {
+      USD: { symbol: '$',  locale: 'en-US',  decimals: 2 },
+      EUR: { symbol: '€',  locale: 'de-DE',  decimals: 2 },
+      GBP: { symbol: '£',  locale: 'en-GB',  decimals: 2 },
+      IDR: { symbol: 'Rp', locale: 'id-ID',  decimals: 0 },
+      SGD: { symbol: 'S$', locale: 'en-SG',  decimals: 2 },
+      JPY: { symbol: '¥',  locale: 'ja-JP',  decimals: 0 },
+      MYR: { symbol: 'RM', locale: 'ms-MY',  decimals: 2 },
+      AUD: { symbol: 'A$', locale: 'en-AU',  decimals: 2 }
+    };
 
+    function formatMoney(amount, currencyCode) {
+      const cfg = currencyConfig[currencyCode] || currencyConfig.USD;
+      try {
+        return new Intl.NumberFormat(cfg.locale, {
+          style: 'currency',
+          currency: currencyCode,
+          minimumFractionDigits: cfg.decimals,
+          maximumFractionDigits: cfg.decimals
+        }).format(amount || 0);
+      } catch (e) {
+        return cfg.symbol + (amount || 0).toFixed(cfg.decimals);
+      }
+    }
+
+    function getCurrentCurrency() {
+      return document.getElementById("currency").value;
+    }
+
+    // ===== INVOICE NUMBER =====
     async function generateInvoiceNumber() {
       const q = query(collection(db, "invoices"), orderBy("createdAt", "desc"));
       const snap = await getDocs(q);
@@ -118,6 +162,7 @@
       return `${parts[0]}-${parts[1]}-${newSeq}`;
     }
 
+    // ===== ITEMS TABLE =====
     const tbody = document.querySelector("#itemsTable tbody");
 
     function addRow(desc = "", qty = 1, price = 0) {
@@ -125,8 +170,8 @@
       tr.innerHTML = `
         <td><input class="in-desc" type="text" value="${desc}" placeholder="Item name"></td>
         <td><input class="in-qty" type="number" min="1" value="${qty}"></td>
-        <td><input class="in-price" type="number" min="0" value="${price}"></td>
-        <td class="row-total">${formatCurrency(qty * price)}</td>
+        <td><input class="in-price" type="number" min="0" step="0.01" value="${price}"></td>
+        <td class="row-total">${formatMoney(qty * price, getCurrentCurrency())}</td>
         <td><button class="del">✕</button></td>`;
       tbody.appendChild(tr);
       tr.querySelector(".del").onclick = () => { tr.remove(); recalc(); };
@@ -134,22 +179,24 @@
     }
 
     function recalc() {
+      const cur = getCurrentCurrency();
       let subtotal = 0;
       tbody.querySelectorAll("tr").forEach(tr => {
         const q = Number(tr.querySelector(".in-qty").value) || 0;
         const p = Number(tr.querySelector(".in-price").value) || 0;
         const t = q * p;
-        tr.querySelector(".row-total").textContent = formatCurrency(t);
+        tr.querySelector(".row-total").textContent = formatMoney(t, cur);
         subtotal += t;
       });
       const tax = subtotal * 0.11;
       const disc = Number(document.getElementById("discount").value) || 0;
       const total = subtotal + tax - disc;
-      document.getElementById("subtotal").textContent = formatCurrency(subtotal);
-      document.getElementById("tax").textContent = formatCurrency(tax) + " (11%)";
-      document.getElementById("total").textContent = formatCurrency(total);
+      document.getElementById("subtotal").textContent = formatMoney(subtotal, cur);
+      document.getElementById("tax").textContent = formatMoney(tax, cur) + " (11%)";
+      document.getElementById("total").textContent = formatMoney(total, cur);
     }
 
+    // ===== SAVE =====
     document.getElementById("saveBtn").onclick = async (e) => {
       const btn = e.target;
       btn.disabled = true; btn.textContent = "Saving...";
@@ -169,6 +216,7 @@
           customerAddress: document.getElementById("custAddress").value,
           date: document.getElementById("invDate").value,
           dueDate: document.getElementById("dueDate").value,
+          currency: getCurrentCurrency(),
           items, subtotal, discount: disc, total,
           status: "draft",
           createdAt: new Date().toISOString()
@@ -184,6 +232,7 @@
       }
     };
 
+    // ===== HISTORY =====
     async function loadHistory() {
       const box = document.getElementById("history");
       box.innerHTML = "Loading...";
@@ -192,16 +241,19 @@
       box.innerHTML = snap.empty ? "No invoices yet." :
         snap.docs.map(d => {
           const i = d.data();
-          return `<div class="inv-row"><b>${i.invoiceNumber}</b> — ${i.customerName} <span>${formatCurrency(i.total)}</span></div>`;
+          const cur = i.currency || "USD";
+          return `<div class="inv-row"><b>${i.invoiceNumber}</b> <span class="currency-badge">${cur}</span> — ${i.customerName} <span>${formatMoney(i.total, cur)}</span></div>`;
         }).join("");
     }
 
+    // ===== PRINT =====
     document.getElementById("printBtn").onclick = () => {
       const g = id => document.getElementById(id).value;
+      const cur = getCurrentCurrency();
       const rows = [...tbody.querySelectorAll("tr")].map(tr => `
         <tr><td>${tr.querySelector(".in-desc").value}</td>
         <td>${tr.querySelector(".in-qty").value}</td>
-        <td>${formatCurrency(tr.querySelector(".in-price").value)}</td>
+        <td>${formatMoney(Number(tr.querySelector(".in-price").value), cur)}</td>
         <td>${tr.querySelector(".row-total").textContent}</td></tr>`).join("");
       const w = window.open("", "_blank");
       w.document.write(`<html><head><title>${g("invNumber")}</title>
@@ -209,7 +261,7 @@
         table{width:100%;border-collapse:collapse;margin-top:20px}
         td,th{border:1px solid #333;padding:8px;text-align:left}
         .tot{font-size:1.2em;font-weight:bold;margin-top:15px}</style></head><body>
-        <h1>INVOICE</h1><p>${g("invNumber")}</p>
+        <h1>INVOICE</h1><p>${g("invNumber")} <small>(${cur})</small></p>
         <p><b>To:</b> ${g("custName")}<br>${g("custAddress")}</p>
         <p>Date: ${g("invDate")} | Due: ${g("dueDate")}</p>
         <table><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr>${rows}</table>
@@ -218,12 +270,14 @@
       w.document.close();
     };
 
+    // ===== INIT =====
     window.onload = async () => {
       document.getElementById("invDate").valueAsDate = new Date();
       document.getElementById("invNumber").value = await generateInvoiceNumber();
       addRow(); addRow();
       document.getElementById("addItem").onclick = () => addRow();
       document.getElementById("discount").oninput = recalc;
+      document.getElementById("currency").onchange = recalc;
       loadHistory();
     };
   </script>
