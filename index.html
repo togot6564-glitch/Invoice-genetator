@@ -31,13 +31,21 @@
     .btn-secondary { background: #e8eaed; }
     #addItem { margin-top: 10px; background: #34a853; color: #fff; border: 0;
                padding: 10px 16px; border-radius: 8px; }
-    .inv-row { display: flex; justify-content: space-between; padding: 10px 8px;
-               border-bottom: 1px solid #eee; font-size: .9rem; cursor: pointer;
-               border-radius: 8px; transition: background .2s; }
+    
+    /* History Styles */
+    .inv-row { display: flex; justify-content: space-between; align-items: center; 
+               padding: 10px 8px; border-bottom: 1px solid #eee; font-size: .9rem; 
+               cursor: pointer; border-radius: 8px; transition: background .2s; }
     .inv-row:active { background: #e8f0fe; }
     .inv-row b { color: #1a73e8; }
     .currency-badge { display: inline-block; background: #e8eaed; padding: 2px 8px;
                       border-radius: 4px; font-size: .75rem; margin-left: 6px; }
+    
+    /* Tombol Hapus di History */
+    .btn-del-hist { background: #ff4d4d; color: #fff; border: 0; border-radius: 6px; 
+                    padding: 6px 10px; margin-left: 10px; cursor: pointer; font-size: 1rem; }
+    
+    /* Edit Banner */
     .edit-banner { background: #fff3cd; border: 1px solid #ffc107; border-radius: 10px;
                    padding: 12px; margin-bottom: 14px; display: none; }
     .edit-banner p { margin-bottom: 8px; font-size: .95rem; }
@@ -53,7 +61,7 @@
   </header>
 
   <main>
-    <!-- EDIT BANNER (hidden by default) -->
+    <!-- EDIT BANNER -->
     <div id="editBanner" class="edit-banner">
       <p>✏️ Editing: <b id="editInvNum"></b></p>
       <button id="cancelEdit" class="btn-cancel">❌ Cancel Edit</button>
@@ -111,14 +119,14 @@
 
     <section class="card">
       <h2>📜 Saved Invoices</h2>
-      <p style="font-size:.8rem;color:#777;margin-bottom:8px;">Tap an invoice to edit</p>
+      <p style="font-size:.8rem;color:#777;margin-bottom:8px;">Tap row to edit • Tap 🗑️ to delete</p>
       <div id="history">Loading...</div>
     </section>
   </main>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getFirestore, collection, addDoc, getDocs, query, orderBy, doc, getDoc, updateDoc }
+    import { getFirestore, collection, addDoc, getDocs, query, orderBy, doc, getDoc, updateDoc, deleteDoc }
       from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -262,26 +270,56 @@
       btn.textContent = editDocId ? "🔄 Update" : "💾 Save";
     }
 
-    // ===== HISTORY =====
+    // ===== HISTORY & DELETE =====
     async function loadHistory() {
       const box = document.getElementById("history");
       box.innerHTML = "Loading...";
       const q = query(collection(db, "invoices"), orderBy("createdAt", "desc"));
       const snap = await getDocs(q);
-      box.innerHTML = snap.empty ? "No invoices yet." :
-        snap.docs.map(d => {
-          const i = d.data();
-          const cur = i.currency || "USD";
-          return `<div class="inv-row" data-id="${d.id}">
-            <div><b>${i.invoiceNumber}</b> <span class="currency-badge">${cur}</span><br>
-            <small>${i.customerName || '-'}</small></div>
-            <div style="text-align:right"><b>${formatMoney(i.total, cur)}</b><br>
-            <small style="color:${i.status==='paid'?'green':'orange'}">${(i.status||'draft').toUpperCase()}</small></div>
-          </div>`;
-        }).join("");
+      
+      if (snap.empty) { 
+        box.innerHTML = "No invoices yet."; 
+        return; 
+      }
 
+      box.innerHTML = snap.docs.map(d => {
+        const i = d.data();
+        const cur = i.currency || "USD";
+        return `<div class="inv-row" data-id="${d.id}">
+          <div style="flex:1">
+            <b>${i.invoiceNumber}</b> <span class="currency-badge">${cur}</span><br>
+            <small>${i.customerName || '-'}</small>
+          </div>
+          <div style="text-align:right; margin-right:10px;">
+            <b>${formatMoney(i.total, cur)}</b><br>
+            <small style="color:${i.status==='paid'?'green':'orange'}">${(i.status||'draft').toUpperCase()}</small>
+          </div>
+          <button class="btn-del-hist" data-id="${d.id}">🗑️</button>
+        </div>`;
+      }).join("");
+
+      // Event Listeners
       box.querySelectorAll(".inv-row").forEach(row => {
-        row.onclick = () => loadInvoiceToForm(row.dataset.id);
+        row.onclick = (e) => {
+          // Jangan trigger edit kalau yang diklik tombol hapus
+          if (e.target.classList.contains('btn-del-hist')) return;
+          loadInvoiceToForm(row.dataset.id);
+        };
+      });
+
+      box.querySelectorAll(".btn-del-hist").forEach(btn => {
+        btn.onclick = async (e) => {
+          e.stopPropagation(); // Mencegah event klik merambat ke row (edit)
+          if (confirm("Are you sure you want to delete this invoice?")) {
+            try {
+              await deleteDoc(doc(db, "invoices", btn.dataset.id));
+              loadHistory(); // Refresh list
+              if (editDocId === btn.dataset.id) exitEditMode(); // Kalau yang dihapus sedang diedit, batalkan edit
+            } catch (err) {
+              alert("Failed to delete: " + err.message);
+            }
+          }
+        };
       });
     }
 
