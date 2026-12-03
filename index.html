@@ -52,7 +52,7 @@
     .btn-cancel { background: #dc3545; color: #fff; border: 0; padding: 10px 20px;
                   border-radius: 8px; font-size: 1rem; width: 100%; }
 
-    /* ===== LOGIN PAGE STYLES ===== */
+    /* ===== LOGIN PAGE ===== */
     #loginPage { display: flex; flex-direction: column; align-items: center; 
                  justify-content: center; min-height: 90vh; }
     .login-card { background: #fff; border-radius: 16px; padding: 30px 24px; 
@@ -69,6 +69,13 @@
     .btn-auth:disabled { opacity: .6; }
     .auth-error { background: #ffebee; color: #c62828; padding: 10px; border-radius: 8px;
                   margin-top: 12px; font-size: .9rem; display: none; }
+    .auth-success { background: #e8f5e9; color: #2e7d32; padding: 10px; border-radius: 8px;
+                    margin-top: 12px; font-size: .9rem; display: none; }
+    
+    /* Forgot Password Link */
+    .forgot-link { text-align: right; margin-top: 12px; }
+    .forgot-link a { color: #1a73e8; font-size: .85rem; text-decoration: none; cursor: pointer; }
+    .forgot-link a:hover { text-decoration: underline; }
     
     /* User Bar */
     .user-bar { background: #e8f0fe; padding: 10px 14px; border-radius: 10px;
@@ -78,6 +85,21 @@
                   border-radius: 6px; font-size: .85rem; cursor: pointer; }
     
     #mainApp { display: none; }
+
+    /* Modal */
+    .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+                     background: rgba(0,0,0,.5); display: none; align-items: center;
+                     justify-content: center; z-index: 1000; padding: 20px; }
+    .modal-overlay.active { display: flex; }
+    .modal { background: #fff; border-radius: 16px; padding: 24px; width: 100%;
+             max-width: 400px; }
+    .modal h3 { margin-bottom: 12px; color: #1a73e8; }
+    .modal p { color: #555; font-size: .9rem; margin-bottom: 16px; }
+    .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+    .modal-actions button { flex: 1; padding: 12px; border: 0; border-radius: 8px;
+                            font-size: 1rem; cursor: pointer; }
+    .btn-modal-cancel { background: #e8eaed; }
+    .btn-modal-confirm { background: #1a73e8; color: #fff; }
   </style>
 </head>
 <body>
@@ -98,6 +120,9 @@
         <input type="email" id="loginEmail" placeholder="you@example.com">
         <label>Password</label>
         <input type="password" id="loginPassword" placeholder="••••••••">
+        <div class="forgot-link">
+          <a id="forgotPasswordLink">Forgot password?</a>
+        </div>
         <button class="btn-auth" id="btnLogin">🔐 Login</button>
       </div>
       
@@ -112,6 +137,23 @@
       </div>
       
       <div id="authError" class="auth-error"></div>
+      <div id="authSuccess" class="auth-success"></div>
+    </div>
+  </div>
+
+  <!-- ===== FORGOT PASSWORD MODAL ===== -->
+  <div id="forgotModal" class="modal-overlay">
+    <div class="modal">
+      <h3>🔑 Reset Password</h3>
+      <p>Enter your email address. We'll send you a link to reset your password.</p>
+      <label>Email</label>
+      <input type="email" id="resetEmail" placeholder="you@example.com">
+      <div class="modal-actions">
+        <button class="btn-modal-cancel" id="cancelReset">Cancel</button>
+        <button class="btn-modal-confirm" id="confirmReset">Send Reset Link</button>
+      </div>
+      <div id="resetError" class="auth-error" style="margin-top:12px;"></div>
+      <div id="resetSuccess" class="auth-success" style="margin-top:12px;"></div>
     </div>
   </div>
 
@@ -197,7 +239,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getFirestore, collection, addDoc, getDocs, query, orderBy, doc, getDoc, updateDoc, deleteDoc, where }
       from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged }
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail }
       from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
     const firebaseConfig = {
@@ -239,7 +281,7 @@
         const mode = tab.dataset.tab;
         document.getElementById("loginForm").style.display = mode === "login" ? "block" : "none";
         document.getElementById("registerForm").style.display = mode === "register" ? "block" : "none";
-        hideError();
+        hideMessages();
       };
     });
 
@@ -247,9 +289,17 @@
       const el = document.getElementById("authError");
       el.textContent = "⚠️ " + msg;
       el.style.display = "block";
+      document.getElementById("authSuccess").style.display = "none";
     }
-    function hideError() {
+    function showSuccess(msg) {
+      const el = document.getElementById("authSuccess");
+      el.textContent = "✅ " + msg;
+      el.style.display = "block";
       document.getElementById("authError").style.display = "none";
+    }
+    function hideMessages() {
+      document.getElementById("authError").style.display = "none";
+      document.getElementById("authSuccess").style.display = "none";
     }
 
     // ===== REGISTER =====
@@ -257,7 +307,7 @@
       const email = document.getElementById("regEmail").value.trim();
       const pass = document.getElementById("regPassword").value;
       const pass2 = document.getElementById("regPassword2").value;
-      hideError();
+      hideMessages();
       
       if (!email || !pass) return showError("Please fill all fields");
       if (pass.length < 6) return showError("Password must be at least 6 characters");
@@ -267,7 +317,6 @@
       btn.disabled = true; btn.textContent = "Creating...";
       try {
         await createUserWithEmailAndPassword(auth, email, pass);
-        // Success handled by onAuthStateChanged
       } catch (err) {
         showError(getAuthErrorMessage(err.code));
       } finally {
@@ -279,7 +328,7 @@
     document.getElementById("btnLogin").onclick = async () => {
       const email = document.getElementById("loginEmail").value.trim();
       const pass = document.getElementById("loginPassword").value;
-      hideError();
+      hideMessages();
       
       if (!email || !pass) return showError("Please fill all fields");
       
@@ -291,6 +340,48 @@
         showError(getAuthErrorMessage(err.code));
       } finally {
         btn.disabled = false; btn.textContent = "🔐 Login";
+      }
+    };
+
+    // ===== FORGOT PASSWORD =====
+    document.getElementById("forgotPasswordLink").onclick = () => {
+      const email = document.getElementById("loginEmail").value.trim();
+      document.getElementById("resetEmail").value = email;
+      document.getElementById("forgotModal").classList.add("active");
+      document.getElementById("resetError").style.display = "none";
+      document.getElementById("resetSuccess").style.display = "none";
+    };
+
+    document.getElementById("cancelReset").onclick = () => {
+      document.getElementById("forgotModal").classList.remove("active");
+    };
+
+    document.getElementById("confirmReset").onclick = async () => {
+      const email = document.getElementById("resetEmail").value.trim();
+      const errEl = document.getElementById("resetError");
+      const sucEl = document.getElementById("resetSuccess");
+      const btn = document.getElementById("confirmReset");
+      
+      errEl.style.display = "none";
+      sucEl.style.display = "none";
+      
+      if (!email) {
+        errEl.textContent = "⚠️ Please enter your email";
+        errEl.style.display = "block";
+        return;
+      }
+      
+      btn.disabled = true; btn.textContent = "Sending...";
+      try {
+        await sendPasswordResetEmail(auth, email);
+        sucEl.textContent = "✅ Reset link sent! Check your email inbox (and spam folder).";
+        sucEl.style.display = "block";
+        document.getElementById("resetEmail").value = "";
+      } catch (err) {
+        errEl.textContent = "⚠️ " + getAuthErrorMessage(err.code);
+        errEl.style.display = "block";
+      } finally {
+        btn.disabled = false; btn.textContent = "Send Reset Link";
       }
     };
 
@@ -309,7 +400,8 @@
         "auth/user-not-found": "No account with this email",
         "auth/wrong-password": "Wrong password",
         "auth/invalid-credential": "Invalid email or password",
-        "auth/too-many-requests": "Too many attempts. Please try again later"
+        "auth/too-many-requests": "Too many attempts. Please try again later",
+        "auth/network-request-failed": "Network error. Check your connection"
       };
       return messages[code] || code;
     }
