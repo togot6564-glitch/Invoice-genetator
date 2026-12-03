@@ -41,9 +41,12 @@
     .currency-badge { display: inline-block; background: #e8eaed; padding: 2px 8px;
                       border-radius: 4px; font-size: .75rem; margin-left: 6px; }
     
-    /* Tombol Hapus di History */
-    .btn-del-hist { background: #ff4d4d; color: #fff; border: 0; border-radius: 6px; 
-                    padding: 6px 10px; margin-left: 10px; cursor: pointer; font-size: 1rem; }
+    /* Tombol Aksi di History */
+    .hist-actions { display: flex; gap: 6px; margin-left: 8px; }
+    .btn-action { border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; 
+                  font-size: 1rem; display: flex; align-items: center; }
+    .btn-email { background: #4CAF50; color: #fff; }
+    .btn-del-hist { background: #ff4d4d; color: #fff; }
     
     /* Edit Banner */
     .edit-banner { background: #fff3cd; border: 1px solid #ffc107; border-radius: 10px;
@@ -84,8 +87,13 @@
 
       <label>Invoice No.</label>
       <input type="text" id="invNumber" placeholder="INV-2026-001">
+      
       <label>Customer Name</label>
       <input type="text" id="custName" placeholder="Customer name">
+      
+      <label>Customer Email</label>
+      <input type="email" id="custEmail" placeholder="customer@example.com">
+      
       <label>Address</label>
       <textarea id="custAddress" rows="2"></textarea>
       <label>Date</label>
@@ -119,7 +127,7 @@
 
     <section class="card">
       <h2>📜 Saved Invoices</h2>
-      <p style="font-size:.8rem;color:#777;margin-bottom:8px;">Tap row to edit • Tap 🗑️ to delete</p>
+      <p style="font-size:.8rem;color:#777;margin-bottom:8px;">Tap row to edit • 📧 Send email • 🗑️ Delete</p>
       <div id="history">Loading...</div>
     </section>
   </main>
@@ -238,6 +246,7 @@
         const data = {
           invoiceNumber: document.getElementById("invNumber").value,
           customerName: document.getElementById("custName").value,
+          customerEmail: document.getElementById("custEmail").value,
           customerAddress: document.getElementById("custAddress").value,
           date: document.getElementById("invDate").value,
           dueDate: document.getElementById("dueDate").value,
@@ -270,7 +279,36 @@
       btn.textContent = editDocId ? "🔄 Update" : "💾 Save";
     }
 
-    // ===== HISTORY & DELETE =====
+    // ===== SEND EMAIL =====
+    function sendInvoiceEmail(invData) {
+      const cur = invData.currency || "USD";
+      const to = invData.customerEmail || "";
+      const subject = `Invoice ${invData.invoiceNumber} from Invoice Generator`;
+      
+      // Build item list
+      let itemsText = invData.items.map((it, idx) => 
+        `${idx+1}. ${it.desc} - Qty: ${it.qty} x ${formatMoney(it.price, cur)} = ${formatMoney(it.qty*it.price, cur)}`
+      ).join('%0A');
+      
+      const body = 
+        `Dear ${invData.customerName || 'Customer'},%0A%0A` +
+        `Please find your invoice details below:%0A%0A` +
+        `Invoice No: ${invData.invoiceNumber}%0A` +
+        `Date: ${invData.date || '-'}%0A` +
+        `Due Date: ${invData.dueDate || '-'}%0A%0A` +
+        `--- ITEMS ---%0A${itemsText}%0A%0A` +
+        `Subtotal: ${formatMoney(invData.subtotal, cur)}%0A` +
+        `Tax (11%): ${formatMoney(invData.subtotal*0.11, cur)}%0A` +
+        `Discount: ${formatMoney(invData.discount || 0, cur)}%0A` +
+        `TOTAL: ${formatMoney(invData.total, cur)}%0A%0A` +
+        `Thank you for your business!%0A` +
+        `---%0ASent via Invoice Generator`;
+      
+      const mailtoLink = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${body}`;
+      window.location.href = mailtoLink;
+    }
+
+    // ===== HISTORY =====
     async function loadHistory() {
       const box = document.getElementById("history");
       box.innerHTML = "Loading...";
@@ -294,27 +332,41 @@
             <b>${formatMoney(i.total, cur)}</b><br>
             <small style="color:${i.status==='paid'?'green':'orange'}">${(i.status||'draft').toUpperCase()}</small>
           </div>
-          <button class="btn-del-hist" data-id="${d.id}">🗑️</button>
+          <div class="hist-actions">
+            <button class="btn-action btn-email" data-id="${d.id}" title="Send Email">📧</button>
+            <button class="btn-action btn-del-hist" data-id="${d.id}" title="Delete">🗑️</button>
+          </div>
         </div>`;
       }).join("");
 
-      // Event Listeners
+      // Event: Klik row = Edit
       box.querySelectorAll(".inv-row").forEach(row => {
         row.onclick = (e) => {
-          // Jangan trigger edit kalau yang diklik tombol hapus
-          if (e.target.classList.contains('btn-del-hist')) return;
+          if (e.target.closest('.btn-action')) return;
           loadInvoiceToForm(row.dataset.id);
         };
       });
 
+      // Event: Tombol Email
+      box.querySelectorAll(".btn-email").forEach(btn => {
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          const snap = await getDoc(doc(db, "invoices", btn.dataset.id));
+          if (snap.exists()) {
+            sendInvoiceEmail(snap.data());
+          }
+        };
+      });
+
+      // Event: Tombol Hapus
       box.querySelectorAll(".btn-del-hist").forEach(btn => {
         btn.onclick = async (e) => {
-          e.stopPropagation(); // Mencegah event klik merambat ke row (edit)
+          e.stopPropagation();
           if (confirm("Are you sure you want to delete this invoice?")) {
             try {
               await deleteDoc(doc(db, "invoices", btn.dataset.id));
-              loadHistory(); // Refresh list
-              if (editDocId === btn.dataset.id) exitEditMode(); // Kalau yang dihapus sedang diedit, batalkan edit
+              loadHistory();
+              if (editDocId === btn.dataset.id) exitEditMode();
             } catch (err) {
               alert("Failed to delete: " + err.message);
             }
@@ -332,6 +384,7 @@
       document.getElementById("currency").value = i.currency || "USD";
       document.getElementById("invNumber").value = i.invoiceNumber;
       document.getElementById("custName").value = i.customerName || "";
+      document.getElementById("custEmail").value = i.customerEmail || "";
       document.getElementById("custAddress").value = i.customerAddress || "";
       document.getElementById("invDate").value = i.date || "";
       document.getElementById("dueDate").value = i.dueDate || "";
@@ -358,6 +411,7 @@
 
     function clearForm() {
       document.getElementById("custName").value = "";
+      document.getElementById("custEmail").value = "";
       document.getElementById("custAddress").value = "";
       document.getElementById("dueDate").value = "";
       document.getElementById("discount").value = 0;
