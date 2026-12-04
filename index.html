@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Invoice Generator</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
 *{box-sizing:border-box;margin:0}
 body{font-family:system-ui,sans-serif;background:#f0f2f5;padding:12px}
@@ -145,6 +146,58 @@ td input{padding:8px;font-size:.9rem}
   </div>
   <div id="invoiceTab" class="tab-content">
     <header><h1>🧾 Invoice Generator</h1><p>Create invoices quickly & professionally</p></header>
-    <div id="editBanner" class="edit-banner"><p>✏️ Editing: <b id="editInvNum"></b></p><button id="cancelEdit" class="btn-cancel">❌ Cancel Edit</button></div>
+    <div id="editBanner" class="edit-banner">
+      <p>✏️ Editing: <b id="editInvNum"></b></p>
+      <button id="cancelEdit" class="btn-cancel">❌ Cancel Edit</button>
+    </div>
     <section class="card">
-      <h
+      <h2>Invoice Details</h2>
+      <label>Currency</label>
+      <select id="currency">
+        <option value="USD">🇺🇸 USD - US Dollar ($)</option>
+        <option value="EUR">🇪🇺 EUR - Euro (€)</option>
+        <option value="GBP">🇬🇧 GBP - British Pound (£)</option>
+        <option value="IDR">🇮🇩 IDR - Indonesian Rupiah (Rp)</option>
+        <option value="SGD">🇸🇬 SGD - Singapore Dollar (S$)</option>
+        <option value="JPY">🇯🇵 JPY - Japanese Yen (¥)</option>
+        <option value="MYR">🇲🇾 MYR - Malaysian Ringgit (RM)</option>
+        <option value="AUD">🇦🇺 AUD - Australian Dollar (A$)</option>
+      </select>
+      <label>Invoice No.</label><input type="text" id="invNumber" placeholder="INV-202612-001">
+      <label>Customer Name</label><input type="text" id="custName" placeholder="Customer name">
+      <label>Customer Email</label><input type="email" id="custEmail" placeholder="customer@example.com">
+      <label>Address</label><textarea id="custAddress" rows="2"></textarea>
+      <label>Date</label><input type="date" id="invDate">
+      <label>Due Date</label><input type="date" id="dueDate">
+    </section>
+    <section class="card">
+      <h2>Items / Services</h2>
+      <table id="itemsTable">
+        <thead><tr><th>Description</th><th>Qty</th><th>Price</th><th>Total</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <button id="addItem">+ Add Item</button>
+    </section>
+    <section class="card summary">
+      <div>Subtotal: <span id="subtotal">$0.00</span></div>
+      <div>Tax (11%): <span id="tax">$0.00</span></div>
+      <div>Discount: <input type="number" id="discount" value="0" style="width:120px"></div>
+      <div class="total">TOTAL: <span id="total">$0.00</span></div>
+    </section>
+    <div class="actions">
+      <button id="saveBtn" class="btn-primary">💾 Save</button>
+      <button id="printBtn" class="btn-secondary">🖨️ Print / PDF</button>
+    </div>
+    <section class="card">
+      <h2>📜 My Invoices</h2>
+      <p style="font-size:.8rem;color:#777;margin-bottom:8px">Tap row to edit • 📧 Send email • 🗑️ Delete</p>
+      <div id="history">Loading...</div>
+    </section>
+  </div>
+</div>
+
+<script type="module">
+/* ===== JS_PART2_GOES_HERE ===== */
+</script>
+</body>
+</html>
