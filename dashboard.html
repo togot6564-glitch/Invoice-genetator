@@ -1,1 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard - Invoice Generator</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:system-ui,sans-serif;background:#f0f2f5;padding:12px}
+h1{font-size:1.3rem;text-align:center;margin-bottom:14px}
+.topbar{display:flex;justify-content:space-between;align-items:center;background:#e8f0fe;padding:10px 14px;border-radius:10px;margin-bottom:14px;font-size:.9rem}
+.topbar a{color:#1a73e8;text-decoration:none;font-weight:bold}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+.box{background:#fff;border-radius:12px;padding:14px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.box .lab{font-size:.8rem;color:#777;margin-bottom:4px}
+.box .val{font-size:1.4rem;font-weight:bold;color:#1a73e8}
+.box.g .val{color:#34a853}.box.o .val{color:#ff9800}.box.r .val{color:#dc3545}
+.card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.08);margin-bottom:14px}
+.card h2{font-size:1rem;color:#1a73e8;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;font-size:.9rem}
+.row:last-child{border-bottom:0}
+.rank{background:#1a73e8;color:#fff;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:.75rem;margin-right:8px}
+.muted{color:#777;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<div class="topbar">
+<span>👤 <b id="me"></b></span>
+<a href="index.html">← Back to Invoice</a>
+</div>
+<h1>📊 Dashboard</h1>
+<div class="grid">
+<div class="box"><div class="lab">Total Invoices</div><div class="val" id="sTotal">0</div></div>
+<div class="box g"><div class="lab">Total Revenue</div><div class="val" id="sRev">$0</div></div>
+<div class="box o"><div class="lab">Draft</div><div class="val" id="sDraft">0</div></div>
+<div class="box r"><div class="lab">Paid</div><div class="val" id="sPaid">0</div></div>
+</div>
+<div class="card"><h2>📈 Monthly Revenue</h2><canvas id="chart"></canvas></div>
+<div class="card"><h2>🏆 Top Customers</h2><div id="cust"><div class="muted">Loading...</div></div></div>
+<div class="card"><h2>🕐 Recent Invoices</h2><div id="recent"><div class="muted">Loading...</div></div></div>
 
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+var firebaseConfig = {
+  apiKey: "AIzaSyDMWmHKVe8j8ObvfEW0iGTS7yXtfv5_As0",
+  authDomain: "invoice-generator-app-2880d.firebaseapp.com",
+  projectId: "invoice-generator-app-2880d",
+  storageBucket: "invoice-generator-app-2880d.firebasestorage.app",
+  messagingSenderId: "214610613540",
+  appId: "1:214610613540:web:6cdada8a158a04b62e0fb1"
+};
+var app = initializeApp(firebaseConfig);
+var db = getFirestore(app);
+var auth = getAuth(app);
+
+function money(n){
+  return new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(n||0);
+}
+
+onAuthStateChanged(auth, function(user){
+  if(user){
+    document.getElementById("me").textContent = user.email;
+    loadData(user.uid);
+  } else {
+    window.location.href = "index.html";
+  }
+});
+
+async function loadData(uid){
+  var q = query(collection(db,"invoices"), where("userId","==",uid));
+  var snap = await getDocs(q);
+  var list = [];
+  snap.forEach(function(d){ list.push(d.data()); });
+  list.sort(function(a,b){ return new Date(b.createdAt||0) - new Date(a.createdAt||0); });
+
+  var rev = 0, dr = 0, pd = 0;
+  list.forEach(function(i){
+    rev += (i.total||0);
+    if(i.status==="paid") pd++; else dr++;
+  });
+  document.getElementById("sTotal").textContent = list.length;
+  document.getElementById("sRev").textContent = money(rev);
+  document.getElementById("sDraft").textContent = dr;
+  document.getElementById("sPaid").textContent = pd;
+
+  var monthly = {};
+  list.forEach(function(i){
+    if(!i.date) return;
+    var k = i.date.substring(0,7);
+    monthly[k] = (monthly[k]||0) + (i.total||0);
+  });
+  var keys = Object.keys(monthly).sort();
+  var labels = keys.map(function(k){
+    var p = k.split("-");
+    return new Date(p[0], p[1]-1).toLocaleString("en",{month:"short"});
+  });
+  var vals = keys.map(function(k){ return monthly[k]; });
+
+  new Chart(document.getElementById("chart"), {
+    type:"bar",
+    data:{ labels: labels.length?labels:["No data"],
+      datasets:[{ label:"Revenue", data: vals.length?vals:[0], backgroundColor:"#1a73e8", borderRadius:8 }] },
+    options:{ responsive:true, plugins:{legend:{display:false}},
+      scales:{ y:{ beginAtZero:true, ticks:{ callback:function(v){ return "$"+v; } } } } }
+  });
+
+  var ct = {};
+  list.forEach(function(i){
+    var n = i.customerName||"Unknown";
+    ct[n] = (ct[n]||0) + (i.total||0);
+  });
+  var top = Object.keys(ct).map(function(k){ return [k,ct[k]]; }).sort(function(a,b){ return b[1]-a[1]; }).slice(0,5);
+  var cbox = document.getElementById("cust");
+  cbox.innerHTML = "";
+  if(top.length===0){ cbox.innerHTML = '<div class="muted">No customers yet</div>'; }
+  else{
+    top.forEach(function(c,idx){
+      var r = document.createElement("div"); r.className = "row";
+      var l = document.createElement("div");
+      var rk = document.createElement("span"); rk.className="rank"; rk.textContent = idx+1;
+      l.appendChild(rk); l.appendChild(document.createTextNode(c[0]));
+      var v = document.createElement("b"); v.textContent = money(c[1]);
+      r.appendChild(l); r.appendChild(v); cbox.appendChild(r);
+    });
+  }
+
+  var rbox = document.getElementById("recent");
+  rbox.innerHTML = "";
+  var rec = list.slice(0,5);
+  if(rec.length===0){ rbox.innerHTML = '<div class="muted">No invoices yet</div>'; }
+  else{
+    rec.forEach(function(i){
+      var r = document.createElement("div"); r.className = "row";
+      var l = document.createElement("div");
+      l.innerHTML = "<b>"+(i.invoiceNumber||"")+"</b><br><small>"+(i.customerName||"-")+"</small>";
+      var v = document.createElement("div");
+      v.style.textAlign = "right";
+      v.innerHTML = "<b>"+money(i.total)+"</b><br><small style='color:#777'>"+(i.date||"")+"</small>";
+      r.appendChild(l); r.appendChild(v); rbox.appendChild(r);
+    });
+  }
+}
+</script>
+</body>
+</html>
