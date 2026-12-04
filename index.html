@@ -63,6 +63,8 @@ td input{padding:8px;font-size:.9rem}
 .modal-actions button{flex:1;padding:12px;border:0;border-radius:8px;font-size:1rem;cursor:pointer}
 .btn-modal-cancel{background:#e8eaed}
 .btn-modal-confirm{background:#1a73e8;color:#fff}
+
+/* ===== DASHBOARD STYLES ===== */
 .tab-nav{display:flex;gap:8px;margin-bottom:14px;background:#fff;padding:8px;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .tab-btn{flex:1;padding:10px;border:0;background:transparent;border-radius:8px;cursor:pointer;font-size:.9rem;font-weight:bold;color:#777}
 .tab-btn.active{background:#1a73e8;color:#fff}
@@ -85,6 +87,7 @@ td input{padding:8px;font-size:.9rem}
 </head>
 <body>
 
+<!-- LOGIN PAGE -->
 <div id="loginPage">
   <div class="login-card">
     <h1>🧾 Invoice Generator</h1>
@@ -110,6 +113,7 @@ td input{padding:8px;font-size:.9rem}
   </div>
 </div>
 
+<!-- FORGOT PASSWORD MODAL -->
 <div id="forgotModal" class="modal-overlay">
   <div class="modal">
     <h3>🔑 Reset Password</h3>
@@ -124,28 +128,66 @@ td input{padding:8px;font-size:.9rem}
   </div>
 </div>
 
+<!-- MAIN APP -->
 <div id="mainApp">
   <div class="user-bar">
     <span>👤 <b id="userEmail"></b></span>
     <button class="btn-logout" id="btnLogout">Logout</button>
   </div>
+
+  <!-- TAB NAVIGATION -->
   <div class="tab-nav">
     <button class="tab-btn active" data-tab="dashboard">📊 Dashboard</button>
     <button class="tab-btn" data-tab="invoice">🧾 New Invoice</button>
   </div>
+
+  <!-- DASHBOARD TAB -->
   <div id="dashboardTab" class="tab-content active">
     <div class="stat-grid">
-      <div class="stat-card"><div class="icon">📄</div><div class="label">Total Invoices</div><div class="value" id="statTotal">0</div></div>
-      <div class="stat-card green"><div class="icon">💰</div><div class="label">Total Revenue</div><div class="value" id="statRevenue">$0</div></div>
-      <div class="stat-card orange"><div class="icon">⏳</div><div class="label">Draft</div><div class="value" id="statDraft">0</div></div>
-      <div class="stat-card red"><div class="icon">✅</div><div class="label">Paid</div><div class="value" id="statPaid">0</div></div>
+      <div class="stat-card">
+        <div class="icon">📄</div>
+        <div class="label">Total Invoices</div>
+        <div class="value" id="statTotal">0</div>
+      </div>
+      <div class="stat-card green">
+        <div class="icon">💰</div>
+        <div class="label">Total Revenue</div>
+        <div class="value" id="statRevenue">$0</div>
+      </div>
+      <div class="stat-card orange">
+        <div class="icon">⏳</div>
+        <div class="label">Draft</div>
+        <div class="value" id="statDraft">0</div>
+      </div>
+      <div class="stat-card red">
+        <div class="icon">✅</div>
+        <div class="label">Paid</div>
+        <div class="value" id="statPaid">0</div>
+      </div>
     </div>
-    <div class="chart-container"><h2>📈 Monthly Revenue</h2><canvas id="revenueChart"></canvas></div>
-    <div class="card"><h2>🏆 Top Customers</h2><div id="topCustomers">Loading...</div></div>
-    <div class="card"><h2>🕐 Recent Invoices</h2><div id="recentInvoices">Loading...</div></div>
+
+    <div class="chart-container">
+      <h2>📈 Monthly Revenue</h2>
+      <canvas id="revenueChart"></canvas>
+    </div>
+
+    <div class="card">
+      <h2>🏆 Top Customers</h2>
+      <div id="topCustomers">Loading...</div>
+    </div>
+
+    <div class="card">
+      <h2>🕐 Recent Invoices</h2>
+      <div id="recentInvoices">Loading...</div>
+    </div>
   </div>
+
+  <!-- INVOICE TAB -->
   <div id="invoiceTab" class="tab-content">
-    <header><h1>🧾 Invoice Generator</h1><p>Create invoices quickly & professionally</p></header>
+    <header>
+      <h1>🧾 Invoice Generator</h1>
+      <p>Create invoices quickly & professionally</p>
+    </header>
     <div id="editBanner" class="edit-banner">
       <p>✏️ Editing: <b id="editInvNum"></b></p>
       <button id="cancelEdit" class="btn-cancel">❌ Cancel Edit</button>
@@ -197,7 +239,328 @@ td input{padding:8px;font-size:.9rem}
 </div>
 
 <script type="module">
-/* ===== JS_PART2_GOES_HERE ===== */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, query, doc, getDoc, updateDoc, deleteDoc, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDMWmHKVe8j8ObvfEW0iGTS7yXtfv5_As0",
+  authDomain: "invoice-generator-app-2880d.firebaseapp.com",
+  projectId: "invoice-generator-app-2880d",
+  storageBucket: "invoice-generator-app-2880d.firebasestorage.app",
+  messagingSenderId: "214610613540",
+  appId: "1:214610613540:web:6cdada8a158a04b62e0fb1"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+let currentUser = null;
+let editDocId = null;
+let allInvoices = [];
+let revenueChart = null;
+
+// ===== TAB NAVIGATION =====
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    const tab = btn.dataset.tab;
+    document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
+    document.getElementById(tab + "Tab").classList.add("active");
+    if (tab === "dashboard") renderDashboard();
+  };
+});
+
+// ===== AUTH =====
+onAuthStateChanged(auth, (user) => {
+  if (user) {
+    currentUser = user;
+    document.getElementById("loginPage").style.display = "none";
+    document.getElementById("mainApp").style.display = "block";
+    document.getElementById("userEmail").textContent = user.email;
+    initApp();
+  } else {
+    currentUser = null;
+    document.getElementById("loginPage").style.display = "flex";
+    document.getElementById("mainApp").style.display = "none";
+  }
+});
+
+document.querySelectorAll(".login-tab").forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll(".login-tab").forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    const mode = tab.dataset.tab;
+    document.getElementById("loginForm").style.display = mode === "login" ? "block" : "none";
+    document.getElementById("registerForm").style.display = mode === "register" ? "block" : "none";
+    hideMessages();
+  };
+});
+
+function showError(msg){const e=document.getElementById("authError");e.textContent="⚠️ "+msg;e.style.display="block";document.getElementById("authSuccess").style.display="none"}
+function showSuccess(msg){const e=document.getElementById("authSuccess");e.textContent="✅ "+msg;e.style.display="block";document.getElementById("authError").style.display="none"}
+function hideMessages(){document.getElementById("authError").style.display="none";document.getElementById("authSuccess").style.display="none"}
+
+document.getElementById("btnRegister").onclick = async () => {
+  const email=document.getElementById("regEmail").value.trim(), pass=document.getElementById("regPassword").value, pass2=document.getElementById("regPassword2").value;
+  hideMessages();
+  if(!email||!pass) return showError("Please fill all fields");
+  if(pass.length<6) return showError("Password must be at least 6 characters");
+  if(pass!==pass2) return showError("Passwords do not match");
+  const btn=document.getElementById("btnRegister");btn.disabled=true;btn.textContent="Creating...";
+  try{await createUserWithEmailAndPassword(auth,email,pass)}catch(err){showError(getAuthErrorMessage(err.code))}finally{btn.disabled=false;btn.textContent="📝 Create Account"}
+};
+
+document.getElementById("btnLogin").onclick = async () => {
+  const email=document.getElementById("loginEmail").value.trim(), pass=document.getElementById("loginPassword").value;
+  hideMessages();
+  if(!email||!pass) return showError("Please fill all fields");
+  const btn=document.getElementById("btnLogin");btn.disabled=true;btn.textContent="Logging in...";
+  try{await signInWithEmailAndPassword(auth,email,pass)}catch(err){showError(getAuthErrorMessage(err.code))}finally{btn.disabled=false;btn.textContent="🔐 Login"}
+};
+
+document.getElementById("forgotPasswordLink").onclick = () => {
+  document.getElementById("resetEmail").value = document.getElementById("loginEmail").value.trim();
+  document.getElementById("forgotModal").classList.add("active");
+  document.getElementById("resetError").style.display="none";
+  document.getElementById("resetSuccess").style.display="none";
+};
+document.getElementById("cancelReset").onclick = () => document.getElementById("forgotModal").classList.remove("active");
+document.getElementById("confirmReset").onclick = async () => {
+  const email=document.getElementById("resetEmail").value.trim();
+  const errEl=document.getElementById("resetError"), sucEl=document.getElementById("resetSuccess"), btn=document.getElementById("confirmReset");
+  errEl.style.display="none";sucEl.style.display="none";
+  if(!email){errEl.textContent="⚠️ Please enter your email";errEl.style.display="block";return}
+  btn.disabled=true;btn.textContent="Sending...";
+  try{await sendPasswordResetEmail(auth,email);sucEl.textContent="✅ Reset link sent! Check your inbox & spam folder.";sucEl.style.display="block"}
+  catch(err){errEl.textContent="⚠️ "+getAuthErrorMessage(err.code);errEl.style.display="block"}
+  finally{btn.disabled=false;btn.textContent="Send Link"}
+};
+
+document.getElementById("btnLogout").onclick = async () => { if(confirm("Logout?")) await signOut(auth); };
+
+function getAuthErrorMessage(code){
+  const m={"auth/email-already-in-use":"Email already registered","auth/invalid-email":"Invalid email","auth/weak-password":"Password too weak (min 6)","auth/user-not-found":"No account with this email","auth/wrong-password":"Wrong password","auth/invalid-credential":"Invalid email or password","auth/too-many-requests":"Too many attempts. Try later","auth/network-request-failed":"Network error"};
+  return m[code]||code;
+}
+
+// ===== CURRENCY =====
+const currencyConfig = {
+  USD:{locale:'en-US',decimals:2}, EUR:{locale:'de-DE',decimals:2}, GBP:{locale:'en-GB',decimals:2},
+  IDR:{locale:'id-ID',decimals:0}, SGD:{locale:'en-SG',decimals:2}, JPY:{locale:'ja-JP',decimals:0},
+  MYR:{locale:'ms-MY',decimals:2}, AUD:{locale:'en-AU',decimals:2}
+};
+function formatMoney(amount,cur){
+  const cfg=currencyConfig[cur]||currencyConfig.USD;
+  try{return new Intl.NumberFormat(cfg.locale,{style:'currency',currency:cur,minimumFractionDigits:cfg.decimals,maximumFractionDigits:cfg.decimals}).format(amount||0)}
+  catch(e){return (amount||0).toFixed(cfg.decimals)}
+}
+function getCurrentCurrency(){return document.getElementById("currency").value}
+
+// ===== DATA =====
+async function getUserInvoices(){
+  const q=query(collection(db,"invoices"),where("userId","==",currentUser.uid));
+  const snap=await getDocs(q);
+  return snap.docs.sort((a,b)=>new Date(b.data().createdAt||0)-new Date(a.data().createdAt||0));
+}
+
+async function generateInvoiceNumber(){
+  const docs=await getUserInvoices();
+  const now=new Date();
+  const ym=now.getFullYear()+String(now.getMonth()+1).padStart(2,'0');
+  if(docs.length===0) return `INV-${ym}-001`;
+  const last=docs[0].data().invoiceNumber||"";
+  const parts=last.split('-');
+  const seq=parts.length===3?String(parseInt(parts[2])+1).padStart(3,'0'):'001';
+  return `INV-${ym}-${seq}`;
+}
+
+// ===== ITEMS =====
+const tbody=document.querySelector("#itemsTable tbody");
+function addRow(desc="",qty=1,price=0){
+  const tr=document.createElement("tr");
+  tr.innerHTML=`<td><input class="in-desc" type="text" value="${desc}" placeholder="Item name"></td>
+  <td><input class="in-qty" type="number" min="1" value="${qty}"></td>
+  <td><input class="in-price" type="number" min="0" step="0.01" value="${price}"></td>
+  <td class="row-total">${formatMoney(qty*price,getCurrentCurrency())}</td>
+  <td><button class="del">✕</button></td>`;
+  tbody.appendChild(tr);
+  tr.querySelector(".del").onclick=()=>{tr.remove();recalc()};
+  tr.querySelectorAll("input").forEach(i=>i.oninput=recalc);
+}
+function recalc(){
+  const cur=getCurrentCurrency();let subtotal=0;
+  tbody.querySelectorAll("tr").forEach(tr=>{
+    const q=Number(tr.querySelector(".in-qty").value)||0, p=Number(tr.querySelector(".in-price").value)||0, t=q*p;
+    tr.querySelector(".row-total").textContent=formatMoney(t,cur);subtotal+=t;
+  });
+  const tax=subtotal*0.11, disc=Number(document.getElementById("discount").value)||0, total=subtotal+tax-disc;
+  document.getElementById("subtotal").textContent=formatMoney(subtotal,cur);
+  document.getElementById("tax").textContent=formatMoney(tax,cur)+" (11%)";
+  document.getElementById("total").textContent=formatMoney(total,cur);
+}
+
+// ===== SAVE =====
+document.getElementById("saveBtn").onclick = async (e) => {
+  if(!currentUser) return;
+  const btn=e.target;btn.disabled=true;btn.textContent=editDocId?"Updating...":"Saving...";
+  try{
+    const items=[...tbody.querySelectorAll("tr")].map(tr=>({desc:tr.querySelector(".in-desc").value,qty:Number(tr.querySelector(".in-qty").value),price:Number(tr.querySelector(".in-price").value)})).filter(i=>i.desc);
+    if(!items.length){alert("Please add at least 1 item.");resetBtn();return}
+    const subtotal=items.reduce((s,i)=>s+i.qty*i.price,0), disc=Number(document.getElementById("discount").value)||0, total=subtotal+subtotal*0.11-disc;
+    const data={userId:currentUser.uid,userEmail:currentUser.email,invoiceNumber:document.getElementById("invNumber").value,customerName:document.getElementById("custName").value,customerEmail:document.getElementById("custEmail").value,customerAddress:document.getElementById("custAddress").value,date:document.getElementById("invDate").value,dueDate:document.getElementById("dueDate").value,currency:getCurrentCurrency(),items,subtotal,discount:disc,total,status:"draft",updatedAt:new Date().toISOString()};
+    if(editDocId){await updateDoc(doc(db,"invoices",editDocId),data);btn.textContent="✅ Updated!";exitEditMode()}
+    else{data.createdAt=new Date().toISOString();await addDoc(collection(db,"invoices"),data);btn.textContent="✅ Saved!";document.getElementById("invNumber").value=await generateInvoiceNumber()}
+    loadHistory();setTimeout(resetBtn,1500);
+  }catch(err){alert("Failed: "+err.message);resetBtn()}
+};
+function resetBtn(){const btn=document.getElementById("saveBtn");btn.disabled=false;btn.textContent=editDocId?"🔄 Update":"💾 Save"}
+
+// ===== EMAIL =====
+function sendInvoiceEmail(inv){
+  const cur=inv.currency||"USD", to=inv.customerEmail||"", subject=`Invoice ${inv.invoiceNumber}`;
+  let itemsText=inv.items.map((it,idx)=>`${idx+1}. ${it.desc} - Qty ${it.qty} x ${formatMoney(it.price,cur)} = ${formatMoney(it.qty*it.price,cur)}`).join('%0A');
+  const body=`Dear ${inv.customerName||'Customer'},%0A%0AInvoice No: ${inv.invoiceNumber}%0ADate: ${inv.date||'-'}%0ADue: ${inv.dueDate||'-'}%0A%0A--- ITEMS ---%0A${itemsText}%0A%0ASubtotal: ${formatMoney(inv.subtotal,cur)}%0ATax (11%): ${formatMoney(inv.subtotal*0.11,cur)}%0ADiscount: ${formatMoney(inv.discount||0,cur)}%0ATOTAL: ${formatMoney(inv.total,cur)}%0A%0AThank you for your business!%0A---%0ASent via Invoice Generator`;
+  window.location.href=`mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${body}`;
+}
+
+// ===== HISTORY =====
+async function loadHistory(){
+  if(!currentUser) return;
+  const box=document.getElementById("history");box.innerHTML="Loading...";
+  try{
+    const docs=await getUserInvoices();
+    if(docs.length===0){box.innerHTML="No invoices yet. Create your first one!";return}
+    box.innerHTML=docs.map(d=>{
+      const i=d.data(), cur=i.currency||"USD";
+      return `<div class="inv-row" data-id="${d.id}">
+        <div style="flex:1"><b>${i.invoiceNumber}</b> <span class="currency-badge">${cur}</span><br><small>${i.customerName||'-'}</small></div>
+        <div style="text-align:right;margin-right:10px"><b>${formatMoney(i.total,cur)}</b><br><small style="color:${i.status==='paid'?'green':'orange'}">${(i.status||'draft').toUpperCase()}</small></div>
+        <div class="hist-actions"><button class="btn-action btn-email" data-id="${d.id}">📧</button><button class="btn-action btn-del-hist" data-id="${d.id}">🗑️</button></div>
+      </div>`;
+    }).join("");
+    box.querySelectorAll(".inv-row").forEach(row=>{row.onclick=(e)=>{if(e.target.closest('.btn-action'))return;loadInvoiceToForm(row.dataset.id)}});
+    box.querySelectorAll(".btn-email").forEach(btn=>{btn.onclick=async(e)=>{e.stopPropagation();const s=await getDoc(doc(db,"invoices",btn.dataset.id));if(s.exists())sendInvoiceEmail(s.data())}});
+    box.querySelectorAll(".btn-del-hist").forEach(btn=>{btn.onclick=async(e)=>{e.stopPropagation();if(confirm("Delete this invoice?")){try{await deleteDoc(doc(db,"invoices",btn.dataset.id));loadHistory();renderDashboard();if(editDocId===btn.dataset.id)exitEditMode()}catch(err){alert("Failed: "+err.message)}}}});
+  }catch(err){box.innerHTML="Error loading invoices.";console.error(err)}
+}
+
+async function loadInvoiceToForm(docId){
+  const snap=await getDoc(doc(db,"invoices",docId));
+  if(!snap.exists()) return;
+  const i=snap.data();
+  document.getElementById("currency").value=i.currency||"USD";
+  document.getElementById("invNumber").value=i.invoiceNumber;
+  document.getElementById("custName").value=i.customerName||"";
+  document.getElementById("custEmail").value=i.customerEmail||"";
+  document.getElementById("custAddress").value=i.customerAddress||"";
+  document.getElementById("invDate").value=i.date||"";
+  document.getElementById("dueDate").value=i.dueDate||"";
+  document.getElementById("discount").value=i.discount||0;
+  tbody.innerHTML="";
+  (i.items||[]).forEach(it=>addRow(it.desc,it.qty,it.price));
+  recalc();
+  editDocId=docId;
+  document.getElementById("editBanner").style.display="block";
+  document.getElementById("editInvNum").textContent=i.invoiceNumber;
+  document.getElementById("saveBtn").textContent="🔄 Update";
+  // Pindah ke tab invoice
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  document.querySelector('[data-tab="invoice"]').classList.add("active");
+  document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
+  document.getElementById("invoiceTab").classList.add("active");
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+function exitEditMode(){editDocId=null;document.getElementById("editBanner").style.display="none";clearForm()}
+document.getElementById("cancelEdit").onclick=exitEditMode;
+function clearForm(){document.getElementById("custName").value="";document.getElementById("custEmail").value="";document.getElementById("custAddress").value="";document.getElementById("dueDate").value="";document.getElementById("discount").value=0;tbody.innerHTML="";addRow();addRow();recalc()}
+
+// ===== PRINT =====
+document.getElementById("printBtn").onclick=()=>{
+  const g=id=>document.getElementById(id).value, cur=getCurrentCurrency();
+  const rows=[...tbody.querySelectorAll("tr")].map(tr=>`<tr><td>${tr.querySelector(".in-desc").value}</td><td>${tr.querySelector(".in-qty").value}</td><td>${formatMoney(Number(tr.querySelector(".in-price").value),cur)}</td><td>${tr.querySelector(".row-total").textContent}</td></tr>`).join("");
+  const w=window.open("","_blank");
+  w.document.write(`<html><head><title>${g("invNumber")}</title><style>body{font-family:Arial;padding:30px}h1{margin:0}table{width:100%;border-collapse:collapse;margin-top:20px}td,th{border:1px solid #333;padding:8px;text-align:left}.tot{font-size:1.2em;font-weight:bold;margin-top:15px}</style></head><body><h1>INVOICE</h1><p>${g("invNumber")} <small>(${cur})</small></p><p><b>To:</b> ${g("custName")}<br>${g("custAddress")}</p><p>Date: ${g("invDate")} | Due: ${g("dueDate")}</p><table><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr>${rows}</table><p class="tot">TOTAL: ${document.getElementById("total").textContent}</p><script>window.print()<\/script></body></html>`);
+  w.document.close();
+};
+
+// ===== DASHBOARD =====
+async function renderDashboard(){
+  if(!currentUser) return;
+  try{
+    const docs=await getUserInvoices();
+    allInvoices=docs.map(d=>d.data());
+
+    // Stats
+    const total=docs.length;
+    const revenue=allInvoices.reduce((s,i)=>s+(i.total||0),0);
+    const draft=allInvoices.filter(i=>i.status==='draft').length;
+    const paid=allInvoices.filter(i=>i.status==='paid').length;
+
+    document.getElementById("statTotal").textContent=total;
+    document.getElementById("statRevenue").textContent=formatMoney(revenue,"USD");
+    document.getElementById("statDraft").textContent=draft;
+    document.getElementById("statPaid").textContent=paid;
+
+    // Chart - Monthly Revenue
+    const monthlyData={};
+    allInvoices.forEach(inv=>{
+      if(!inv.date) return;
+      const key=inv.date.substring(0,7); // YYYY-MM
+      monthlyData[key]=(monthlyData[key]||0)+(inv.total||0);
+    });
+    const months=Object.keys(monthlyData).sort();
+    const labels=months.map(m=>{const[y,mo]=m.split('-');return new Date(y,mo-1).toLocaleString('en',{month:'short'})});
+    const data=months.map(m=>monthlyData[m]);
+
+    if(revenueChart) revenueChart.destroy();
+    const ctx=document.getElementById("revenueChart").getContext("2d");
+    revenueChart=new Chart(ctx,{
+      type:'bar',
+      data:{labels:labels.length?labels:['No data'],datasets:[{label:'Revenue (USD)',data:data.length?data:[0],backgroundColor:'#1a73e8',borderRadius:8}]},
+      options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{callback:v=>'$'+v}}}}
+    });
+
+    // Top Customers
+    const customerTotals={};
+    allInvoices.forEach(inv=>{
+      const name=inv.customerName||'Unknown';
+      customerTotals[name]=(customerTotals[name]||0)+(inv.total||0);
+    });
+    const topCustomers=Object.entries(customerTotals).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    const tcBox=document.getElementById("topCustomers");
+    if(topCustomers.length===0){tcBox.innerHTML="<p style='color:#777;text-align:center;padding:20px'>No customers yet</p>"}
+    else{tcBox.innerHTML=topCustomers.map((c,idx)=>`<div class="customer-row"><div><span class="customer-rank">${idx+1}</span>${c[0]}</div><b>${formatMoney(c[1],"USD")}</b></div>`).join("")}
+
+    // Recent Invoices
+    const recent=docs.slice(0,5);
+    const riBox=document.getElementById("recentInvoices");
+    if(recent.length===0){riBox.innerHTML="<p style='color:#777;text-align:center;padding:20px'>No invoices yet</p>"}
+    else{riBox.innerHTML=recent.map(d=>{
+      const i=d.data(), cur=i.currency||"USD";
+      return `<div class="inv-row" data-id="${d.id}">
+        <div style="flex:1"><b>${i.invoiceNumber}</b><br><small>${i.customerName||'-'}</small></div>
+        <div style="text-align:right"><b>${formatMoney(i.total,cur)}</b><br><small style="color:#777">${i.date||''}</small></div>
+      </div>`;
+    }).join("");
+    riBox.querySelectorAll(".inv-row").forEach(row=>{row.onclick=()=>loadInvoiceToForm(row.dataset.id)});
+
+  }catch(err){console.error("Dashboard error:",err)}
+}
+
+// ===== INIT =====
+async function initApp(){
+  document.getElementById("invDate").valueAsDate=new Date();
+  document.getElementById("invNumber").value=await generateInvoiceNumber();
+  if(tbody.children.length===0){addRow();addRow()}
+  document.getElementById("addItem").onclick=()=>addRow();
+  document.getElementById("discount").oninput=recalc;
+  document.getElementById("currency").onchange=recalc;
+  loadHistory();
+  renderDashboard();
+}
 </script>
 </body>
 </html>
